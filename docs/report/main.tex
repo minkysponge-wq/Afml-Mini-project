@@ -7,6 +7,16 @@
 \usepackage{booktabs}
 \usepackage{url}
 \usepackage[hidelinks]{hyperref}
+% pdfLaTeX (Overleaf default) uses IEEEtran's Times. Under XeTeX/Tectonic, load the Times clone explicitly,
+% otherwise bold and italic are silently dropped.
+\usepackage{iftex}
+\ifPDFTeX\else
+  \usepackage{fontspec}
+  \setmainfont{texgyretermes}[Extension=.otf, UprightFont=*-regular, BoldFont=*-bold,
+    ItalicFont=*-italic, BoldItalicFont=*-bolditalic]
+  \setmonofont{texgyrecursor}[Extension=.otf, UprightFont=*-regular, BoldFont=*-bold,
+    ItalicFont=*-italic, BoldItalicFont=*-bolditalic, Scale=0.9]
+\fi
 
 \begin{document}
 
@@ -258,16 +268,17 @@ new trajectories, the saving is intact.
 significance.}
 \label{tab:shift}
 \centering\small
+\setlength{\tabcolsep}{4pt}
 \begin{tabular}{@{}lcc@{}}
 \toprule
 Test set & MLP alone & MLP+LSQ $-$ Brent \\
  & (median err.) & (CPU-s, 95\% CI) \\
 \midrule
-Original test & 10\% & $-1.07$ $[-1.40,-0.83]$ \\
-Finer-grid data & 9\% & $-1.41$ $[-1.68,-1.04]$ \\
-Higher-freq.\ initial state & 33\% & $+0.21$ $[-0.66,+0.94]$ \\
-Unseen sensor patterns & 49--61\% & $+0.64$ $[-0.01,+1.58]$ \\
-Seen patterns, same traj. & 9--18\% & $-0.91$ $[-1.50,-0.55]$ \\
+Original test & 10\% & $-1.07\ \ [-1.40,-0.83]$ \\
+Finer-grid data & 9\% & $-1.41\ \ [-1.68,-1.04]$ \\
+Higher-frequency start & 33\% & $+0.21\ \ [-0.66,+0.94]$ \\
+Unseen sensor patterns & 49--61\% & $+0.64\ \ [-0.01,+1.58]$ \\
+Seen patterns, same traj. & 9--18\% & $-0.91\ \ [-1.50,-0.55]$ \\
 \bottomrule
 \end{tabular}
 \end{table}
