@@ -1,5 +1,6 @@
 % IEEE conference format. Build on Overleaf (IEEEtran is built in) or locally with:
 %   pdflatex main && bibtex main && pdflatex main && pdflatex main
+% Every number is taken from a committed result file; the source is named in a comment next to it.
 \documentclass[conference]{IEEEtran}
 \usepackage{amsmath,amssymb}
 \usepackage{graphicx}
@@ -12,45 +13,317 @@
 \title{Does a Learned Starting Point Make Viscosity Estimation Cheaper?\\
 A Cost-Counted Study on the Burgers Equation}
 
-% TODO: fill in team names, SRNs and e-mails.
 \author{
-\IEEEauthorblockN{Name 1 (SRN)}
-\IEEEauthorblockA{PES University}
+\IEEEauthorblockN{Sampreeth Jaladi}
+\IEEEauthorblockA{PES1UG24AM246\\PES University}
 \and
-\IEEEauthorblockN{Name 2 (SRN)}
-\IEEEauthorblockA{PES University}
+\IEEEauthorblockN{Samarth}
+\IEEEauthorblockA{PES1UG24AM243\\PES University}
 \and
-\IEEEauthorblockN{Name 3 (SRN)}
-\IEEEauthorblockA{PES University}
+\IEEEauthorblockN{Sarva Sandip}
+\IEEEauthorblockA{PES1UG24AM255\\PES University}
 \and
-\IEEEauthorblockN{Name 4 (SRN)}
-\IEEEauthorblockA{PES University}
+\IEEEauthorblockN{Sai Likhith S}
+\IEEEauthorblockA{PES1UG24AM239\\PES University}
 }
 
 \maketitle
 
 \begin{abstract}
-We ask whether a neural network's guess of a physical parameter, used as the starting point of a
-simulator-based least-squares fit, reduces the cost of the fit. The task is to recover the viscosity of the
-one-dimensional Burgers equation from 4 to 16 noisy sensors with a known initial state. A two-layer
-perceptron trained on 27{,}000 simulated cases predicts the logarithm of the viscosity, and a bounded
-least-squares fit refines it. We count every simulator call, include the offline cost of the network, compare
-against a bounded scalar search (Brent's method) and a nearest-neighbour start, and pre-registered the test
-evaluation. All methods reach the same accuracy, which matches the Cram\'er--Rao bound. On the test set the
-learned start saves about 2 CPU-seconds per query against a midpoint start. Against Brent's search it
-saves 0.8--1.1 CPU-seconds at one stopping tolerance and nothing measurable at a tighter one, so the
-pre-registered criterion is not met; matched on typical precision the gain is about 1.2$\times$, against a
-2$\times$ target. Using the guess as a search bracket for Brent instead saves 8--10\% at Brent's own precision,
-a follow-up designed after the main test. The saving of the least-squares route disappears for starting states
-and sensor patterns not seen in training.
+A common way to speed up simulator-based parameter fitting is to let a neural network guess the parameter
+and start the fit from that guess. We tested this on a small problem we could check end to end: recovering
+the viscosity of the 1-D Burgers equation from 4 to 16 noisy sensors. Our proposal predicted a 2$\times$
+saving. We did not get it. Against Brent's bounded search, which needs no starting point, the learned start
+saved 0.8--1.1 CPU-seconds per query at one stopping tolerance and nothing at a tighter one, so our
+pre-registered test came out negative. The learned start does beat a midpoint start by about
+2 CPU-seconds per query, and using the guess as a search bracket for Brent saves 8--10\%. All methods reach
+the same accuracy, which sits on the Cram\'er--Rao bound. The gains vanish on sensor patterns and initial
+states the network was not trained on.
 \end{abstract}
 
 \begin{IEEEkeywords}
-learned initialization, inverse problems, Burgers equation, parameter estimation, amortized optimization
+learned initialization, inverse problems, Burgers equation, parameter estimation, negative result
 \end{IEEEkeywords}
 
-\input{sec_front}
-\input{sec_results}
+\section{Introduction}
+To estimate a physical parameter from sensor data, one usually fits a simulator: try a value, run the
+simulator, compare with the readings, try again. Each try costs a simulator run. If a network trained on
+simulated examples can guess the parameter up front, the fit should start close to the answer and need fewer
+runs, while keeping the accuracy of the fit.
+
+Our project proposal claimed this would halve the median cost of estimating Burgers viscosity. This paper
+reports what happened when we tried to show it. The claim turned out to depend on three things that are easy
+to get wrong, and we got two of them wrong at first.
+
+\emph{What you compare against.} A learned start is normally compared with a cold start of the same
+optimiser. But with one unknown, a bounded scalar search (Brent's method) needs no start at all, and on our
+development problems it was already the cheapest classical method. Beating the midpoint start says little if
+Brent beats both.
+
+\emph{What you count.} We count every simulator run, including the extra runs a least-squares solver spends
+on finite-difference derivatives, and we charge the network for its training data, tuning and training.
+
+\emph{Where the optimisers stop.} Two optimisers with ``the same'' tolerance do not stop at the same
+precision. Our first positive result disappeared when we tightened one of them.
+
+Because the answer kept moving with these choices, we wrote the test procedure down and committed it to the
+repository before touching the test set, and we report the outcome as it fell.
+
+\section{Related Work}
+Learned warm starts are established. Sambharya et al.~\cite{sambharya2024} train a network to warm-start
+fixed-point solvers for convex problems and compare with cold and nearest-neighbour starts. Zhou et
+al.~\cite{zhou2023} predict the shape of a scattering obstacle and refine it with Gauss--Newton, mainly to
+avoid local minima. Borisyak et al.~\cite{borisyak2023} do the same for ODE growth models, and Oh et
+al.~\cite{oh2026} for Newton solves of nonlinear PDEs. Amos~\cite{amos2023} surveys the family; in his terms
+ours is a semi-amortised, regression-trained initialiser. Fully amortised alternatives drop the optimiser
+altogether~\cite{cranmer2020,tatsuoka2025} or replace the simulator by a surrogate~\cite{roysarkar2024,long2025}.
+
+We claim no new mechanism. We read the two closest papers in full for how they account for cost: both report
+solve time, and both state training time separately without charging it against the saving. In what we
+read, neither compares with a derivative-free direct search, which is natural since their unknowns are
+high-dimensional. Ours is a
+scalar, and that is exactly where the comparison bites.
+
+\section{Setup}
+\subsection{Problem and data}
+We use the Burgers equation in the PDEBench convention~\cite{takamoto2022}, % configs/simulator_v1.json
+\begin{equation}
+u_t + \left(\tfrac{1}{2}u^2\right)_x = \frac{\nu}{\pi}\,u_{xx}, \qquad x\in[0,1)\ \text{periodic},
+\end{equation}
+with $\nu\in[0.01,0.1]$ unknown and a known initial state
+$u_0(x)=\sum_{k=1}^{3} a_k \sin(2\pi k x+\phi_k)$. The solver is our own NumPy implementation of the PDEBench
+finite-volume scheme on 256 cells; it is checked against the exact Cole--Hopf solution. % tests/test_simulator.py
+One run takes 1{,}686 time steps at $\nu=0.01$ and 16{,}692 at $\nu=0.1$, % RESEARCH_LOG.md, "Cost observation"
+so a method's cost depends on which values it tries, not only how many.
+
+Sixteen sensors are read at four times. A case keeps 16, 8 or 4 of them and adds Gaussian noise of 0\%, 1\%
+or 5\% of the signal RMS, giving nine cases per trajectory. % blinit/data.py
+All data are synthetic and regenerate identically from a config file: 3{,}000 training, 50 validation and 50
+test trajectories (27{,}000 / 450 / 450 cases), split by the random seed of the initial state so that no
+trajectory appears in two splits. % configs/phaseB_v2.json, data/phaseB_v2/integrity.json
+We use synthetic data on purpose. Scoring an estimate needs the true $\nu$, and the experiments need control
+over sensors, noise and distribution shift.
+
+\subsection{Methods}
+Every method minimises the squared misfit over $\theta=\log\nu$ within the same bounds and through the same
+problem object, which counts simulator runs. % blinit/inverse.py
+\begin{itemize}
+\item \textbf{Brent}: SciPy's bounded scalar minimiser. No starting point.
+\item \textbf{Start + LSQ}: bounded least squares (trust-region reflective, finite-difference derivatives)
+from one of four starts: the \emph{midpoint} of the interval; the best of a 5-point \emph{grid}; a
+\emph{kNN} average over training cases; or an \emph{MLP}.
+\end{itemize}
+The MLP has two hidden layers of 64 units and maps the readings, a mask of available sensors and the
+initial-state coefficients to $\log\nu$. % configs/phaseC_v2.json
+We tried four hyperparameter settings on validation and trained three seeds. On its own the MLP is off by
+8--12\% (median, validation). % models/phaseC_v2/summary.json
+That is far better than the midpoint (57\%) or kNN (27\%), % results/phaseD_v1_val/analysis.json
+but nowhere near the 0.2\% the fit reaches, so the
+network can only ever be a starting point.
+
+\textbf{Cost} is solver steps times 144.3\,\textmu s, the median time per step in sequential runs.
+% RESEARCH_LOG.md, Phase A run 2
+The MLP's offline cost (data generation, tuning, training) was 2{,}254 CPU-seconds;
+% results/phaseD_v1_3seeds_test/analysis.json
+dividing it by the mean saving per query gives a break-even number of queries.
+
+\subsection{Pre-registered test}
+Before using the test split we committed a document % docs/preregistration_pilot_test.md
+fixing the models, two tolerance settings, the statistic (median paired cost difference against Brent on the
+same case, with a 95\% bootstrap interval over trajectories) and the pass rule: the interval must exclude
+zero under \emph{both} tolerance settings for at least two of three MLP seeds. The settings are Brent
+\texttt{xatol} $10^{-3}$ with LSQ \texttt{xtol} $10^{-3}$ (primary) or $10^{-4}$ (matched). We added the second
+after validation showed the first flattering the MLP (Section~\ref{sec:tol}).
+
+\section{Results}
+\subsection{How much could a perfect start save?}
+% results/phaseA_noise/, results/phaseA/init_sweep.csv; RESEARCH_LOG.md Session 2
+We asked this before training anything. Starting the fit at the true $\nu$ (a diagnostic, not a method) still
+took about 6 simulator runs under noise, since each least-squares step costs two runs and the solver needs
+a few steps to confirm it has converged. Brent took
+9--10. So no initialiser could have given much more than 1.5$\times$ in runs, and a start that is 10\% off
+saves about one run. The misfit had a single minimum in all 160 development cases we scanned, so the network
+was never going to rescue the optimiser from a wrong basin either. The 2$\times$ target was in doubt before
+the first model was trained, and we should have taken that more seriously than we did.
+
+\subsection{Test result}
+% results/phaseD_v1_3seeds_test/analysis.json, results/phaseD_v1_tightlsq_3seeds_test/analysis.json
+Table~\ref{tab:test} and Fig.~\ref{fig:paired} give the 450 test cases. Accuracy is the same for every method,
+with no failed runs, so only cost is in question.
+
+\begin{table}[t]
+\caption{Test split, 450 cases. Mean / median CPU-seconds per query. Every method has median error 0.22\%
+(90th percentile 2.6\%).}
+\label{tab:test}
+\centering\small
+\begin{tabular}{@{}lcc@{}}
+\toprule
+Method & Primary & Matched \\
+\midrule
+Brent & 9.01 / 8.12 & 9.01 / 8.12 \\
+Midpoint + LSQ & 11.06 / 7.37 & 12.37 / 9.32 \\
+Grid + LSQ & 12.79 / 11.75 & 13.88 / 13.32 \\
+kNN + LSQ & 9.27 / 7.65 & 10.53 / 8.76 \\
+MLP + LSQ (seed 0) & 8.20 / 6.75 & 9.30 / 8.06 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\columnwidth]{figures/test_paired.png}
+\caption{Median paired cost difference, MLP+LSQ minus Brent, with 95\% bootstrap intervals, for three MLP
+seeds and both tolerance settings.}
+\label{fig:paired}
+\end{figure}
+
+At the primary tolerance the MLP route beats Brent for all three seeds, by a median of 0.80--1.07
+CPU-seconds, with intervals clear of zero. At the matched tolerance the difference is $-0.03$ to $-0.12$,
+every interval contains zero, and the \emph{mean} difference is positive ($+0.21$ to $+0.56$): on average the
+MLP route costs slightly more. The rule needed both settings. \textbf{The pre-registered test is negative.}
+The ratio of median costs is 1.13--1.22 (primary) and 1.01--1.05 (matched), so \textbf{the 2$\times$ target is
+missed by a wide margin.}
+
+Two smaller findings hold in both settings. The MLP start beats the midpoint start by 1.9--2.5 CPU-seconds
+per query, so the network does what it was built to do for the least-squares solver. And kNN never beats
+Brent. Taking the primary setting at face value, the MLP pays back its offline cost after 2{,}625--4{,}455
+queries; at the matched setting it never does.
+
+\subsection{Why the tolerance decides the answer}\label{sec:tol}
+% results/phaseF_tolerance/{curves.csv,matched.json}  (validation)
+On validation we ran each method at several tolerances and measured how far each estimate was from a very
+tight reference solution of the same case (Fig.~\ref{fig:tol}). If we match the methods on the 90th
+percentile of that precision, the MLP route is 1.17--1.22$\times$ cheaper than Brent. If we match them on the
+worst case, it is 1.05$\times$ cheaper at $10^{-3}$ and 0.95$\times$ at $3\times10^{-4}$, i.e.\ no cheaper.
+
+The reason is visible in the right panel. Each time Brent's tolerance is tightened tenfold, its worst error
+drops tenfold. Least squares does not behave that way: from the MLP start the worst error only falls from
+$5.0\times10^{-4}$ to $2.7\times10^{-4}$ when \texttt{xtol} goes from $10^{-4}$ to $10^{-5}$, and from the
+midpoint start one case stays at $1.1\times10^{-3}$ whatever we set. At the primary tolerance least squares
+was quietly stopping early on a handful of hard cases, and that was the ``saving''.
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=0.82\textwidth]{figures/tolerance_curves.png}
+\caption{Cost against precision as the stopping tolerance is varied (validation, 450 cases; labels are
+tolerances). Left: 90th-percentile precision. Right: worst case, where least squares stops improving.}
+\label{fig:tol}
+\end{figure*}
+
+\subsection{Follow-up: give the guess to Brent}\label{sec:bracket}
+% results/followup_bracket_val/, results/followup_bracket_w0.5_3seeds_test/analysis.json;
+% docs/preregistration_followup_bracket.md
+If least squares is the weak link, the guess can go to Brent instead: search only
+$[\hat\theta_{\mathrm{MLP}}-w,\ \hat\theta_{\mathrm{MLP}}+w]$ with Brent's own tolerance, and if the result
+lands on an edge of that bracket, search the full interval again and count those runs too. Precision is then
+matched by construction. On validation a narrow bracket backfired ($w=0.1$ fell back 44\% of the time and
+cost more than plain Brent); we chose $w=0.5$.
+
+On test this is cheaper than plain Brent for all three seeds: median difference $-0.96$ to $-1.11$
+CPU-seconds with every interval below zero, mean saving 8--10\%, fallback in 1.6--2.7\% of cases, break-even
+after roughly 2{,}400--3{,}300 queries. It is the one place where a learned guess beat Brent at equal
+precision. We flag it as weaker evidence than the main test. We thought of it after seeing the main result
+and ran it on the same test cases, under a second pre-registration, and $w=0.5$ was the edge of the grid we
+tried.
+
+\subsection{Nothing to gain in accuracy}
+% results/phaseF_crb/table_test.json, table_val.json
+We checked whether a better method could be more accurate at all. For Gaussian noise of standard deviation
+$\sigma$, the Fisher information about $\theta$ is $I=\sigma^{-2}\sum_i(\partial f_i/\partial\theta)^2$ over
+the available readings, and no unbiased estimator has variance below $1/I$. We computed $I$ by finite
+differences for the 300 noisy test cases and scaled each error by $\sqrt{1/I}$. An estimator on the bound
+gives scaled errors with unit spread. We get 0.947 for Brent and 0.944 for the MLP route
+(Fig.~\ref{fig:crb}). Both methods already extract what the sensors offer, so cost is the only axis left.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=0.8\columnwidth]{figures/crb_test.png}
+\caption{Error of $\log\nu$ against the Cram\'er--Rao bound for each sensor/noise condition (test). Points on
+the dashed line attain the bound.}
+\label{fig:crb}
+\end{figure}
+
+\subsection{Shifted data}\label{sec:robust}
+% results/phaseD_v1_3seeds_test_phaseF_{highfreq,finegrid,unseenmask}/analysis.json; docs/preregistration_phaseF.md
+We built three more test sets of 50 trajectories, again pre-registered, without retraining anything
+(Table~\ref{tab:shift}). When the data come from a finer grid than the one used for fitting, everyone's error
+rises to 0.62\%, but the MLP's inputs still look familiar and its saving holds. When the initial state uses
+higher frequencies, or the missing sensors form a pattern absent from training, the MLP's own guess
+degrades to the level of guessing the midpoint. The fit still converges to the right answer. It just takes
+as long as Brent, or longer. On the two sensor patterns that \emph{were} in training, evaluated on the same
+new trajectories, the saving is intact.
+
+\begin{table}[t]
+\caption{Shifted test sets at the primary tolerance, MLP seed 0. The other seeds agree in sign and
+significance.}
+\label{tab:shift}
+\centering\small
+\begin{tabular}{@{}lcc@{}}
+\toprule
+Test set & MLP alone & MLP+LSQ $-$ Brent \\
+ & (median err.) & (CPU-s, 95\% CI) \\
+\midrule
+Original test & 10\% & $-1.07$ $[-1.40,-0.83]$ \\
+Finer-grid data & 9\% & $-1.41$ $[-1.68,-1.04]$ \\
+Higher-freq.\ initial state & 33\% & $+0.21$ $[-0.66,+0.94]$ \\
+Unseen sensor patterns & 49--61\% & $+0.64$ $[-0.01,+1.58]$ \\
+Seen patterns, same traj. & 9--18\% & $-0.91$ $[-1.50,-0.55]$ \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Ablations}
+% results/phaseF_ablations/ablations.md  (validation, neural-only error)
+Three checks on validation. (i) Refinement is not optional: the MLP alone has 8.2\% median error against
+0.245\% after the fit. (ii) Training on cases with missing sensors matters: a network trained on 16-sensor
+cases only is 55\% off with 4 sensors, against 10--13\%. (iii) Our proposal said the known initial state
+would be an important input. Zeroing it out raises the error at 4 sensors from 10--13\% to 14--17\% and does
+nothing at 8 or 16, so the claim holds only when sensors are scarce.
+
+\section{What Went Wrong Along the Way}
+Some of the more useful things we learned were mistakes.
+
+Our first long run was timed with a wall clock on a laptop that went to sleep when the lid closed. Four runs
+reported between 400 and 23{,}653 seconds for a dozen simulator calls. % RESEARCH_LOG.md, Phase A run 1
+We switched to counting solver steps, which are deterministic, and kept the contaminated run in the
+repository as a record.
+
+Our first MLP was trained on 300 trajectories and was 20\% off; the learning curve said it was starved of
+data, and ten times more data brought it to 8--12\%. % RESEARCH_LOG.md, Phase C
+
+A 4-case smoke test suggested the midpoint start was cheaper than the MLP start. On 450 cases it was the
+second most expensive method. % RESEARCH_LOG.md, Phase D validation
+We stopped reading anything into small runs after that.
+
+Finally, our validation result at a single tolerance pair was a clean, significant saving of 1.49
+CPU-seconds per query. % results/phaseD_v1_val/analysis.json
+Had we tested only that setting, this paper would report a modest success. It was the decision to add the
+matched setting \emph{before} testing that exposed it.
+
+\section{Limitations}
+One equation, one unknown, synthetic data from our own solver. With several unknowns a direct search is no
+longer available and a learned start may earn more; we have not tested that. Test sets have 50 trajectories,
+so intervals are wide. Cost is a step count times a fixed time per step measured on one laptop. The
+tolerance curves and ablations use validation data, on which the MLP was tuned. The bracket follow-up was
+conceived after the main test and has not been run on fresh trajectories or on the shifted sets.
+
+\section{Conclusion}
+On this problem a learned starting point makes least squares cheaper and does not make the overall job
+reliably cheaper, because a search that needs no starting point was already good. The saving we first
+measured came from two optimisers stopping at different precisions. What survived matching them is an
+8--10\% gain from using the guess as a bracket, on data like the training data. We did not observe the
+2$\times$ speed-up we proposed. If we were to continue, we would move to two or three unknowns, where Brent
+no longer applies and the question is open again.
+
+\section*{Data and Code Availability}
+No public dataset is used. All data are generated by the solver in our repository from versioned
+configuration files and regenerate identically. PDEBench's released Burgers files~\cite{takamoto2022} were
+not suitable because each fixes one viscosity. Code, configurations, trained models, result files and a log
+of every run: \url{https://github.com/minkysponge-wq/Afml-Mini-project}.
+
+\section*{Acknowledgment}
+The numerical scheme of our solver follows the Burgers generator of PDEBench, software developed by NEC
+Laboratories Europe. Our solver is an independent re-implementation and contains none of its code.
 
 \bibliographystyle{IEEEtran}
 \bibliography{refs}
