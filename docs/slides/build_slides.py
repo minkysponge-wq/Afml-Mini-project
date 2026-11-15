@@ -1,7 +1,7 @@
 """Fill the course slide template with this project's content.
 
 Usage: python docs/slides/build_slides.py
-Input:  docs/slides/template.pptx (course template, unchanged)
+Input:  docs/slides/template.pptx (course template, 12-slide version with the contribution slide, unchanged)
 Output: docs/slides/AFML_project_slides.pptx
 Figures come from docs/report/figures (built by docs/report/make_figures.py); numbers are from results/ (see
 RESEARCH_LOG.md). Team names and SRNs are left for the team to fill in.
@@ -17,6 +17,8 @@ from pptx.util import Emu, Inches, Pt
 HERE = Path(__file__).resolve().parent
 FIG = HERE.parent / "report" / "figures"
 LOGO = "Picture 12"
+# Sarva Sandip has no commits in the repository; the team fills this in.
+SARVA_TASKS = "(to be filled in by the team)"
 
 
 def shape(slide, name):
@@ -182,11 +184,22 @@ def main():
         ("4", "Pre-registered test evaluation and go/no-go verdict", "Done"),
         ("5", "Tolerance curves, Cramér–Rao bound, robustness sets, ablations", "Done"),
         ("6", "IEEE paper, slides, repository documentation", "Done"),
-        ("7", "Larger 200-trajectory test set (optional); presentation video", "To be done"),
+        ("7", "Presentation video (live demo) done; optional 200-trajectory test set not run", "Done / skipped"),
     ], size=13)
 
-    # 8 Quantity and quality of work
-    fill_table(shape(S[7], "Content Placeholder 3"), [
+    # 8 Team member contribution (from the git history and RESEARCH_LOG.md)
+    fill_table(shape(S[7], "Table 6"), [
+        ("Sampreeth Jaladi", "PES1UG24AM246", "Burgers solver and its tests; classical methods; dataset and integrity checks; "
+                                             "MLP and kNN; validation comparison; pre-registration; ran the pilot test"),
+        ("Samarth", "PES1UG24AM243", "Phase F: tolerance curves, Cramér–Rao bound, robustness sets, ablations; "
+                                    "literature audit; IEEE paper; slides; repository merge and cleanup"),
+        ("Sarva Sandip", "PES1UG24AM255", SARVA_TASKS),
+        ("Sai Likhith S", "PES1UG24AM239", "Pilot test analysis; learned-bracket follow-up; Markdown report draft "
+                                          "and figures; live demo and presentation video"),
+    ], size=12)
+
+    # 9 Quantity and quality of work
+    fill_table(shape(S[8], "Content Placeholder 3"), [
         ("1", "Burgers finite-volume solver", "100", "Y", "~1 s per run at high viscosity"),
         ("2", "Inverse methods (Brent, LSQ, starts)", "100", "Y", "—"),
         ("3", "Dataset build + integrity checks", "100", "Y", "~4 min on 8 cores"),
@@ -198,8 +211,8 @@ def main():
         ("9", "Test suite (pytest)", "100", "Y", "29 tests pass"),
     ], size=11)
 
-    # 9 Learning points
-    fill_table(shape(S[8], "Content Placeholder 7"), [
+    # 10 Learning points
+    fill_table(shape(S[9], "Content Placeholder 7"), [
         ("1", "Pick the strongest baseline: a learned start that beats a midpoint guess can still lose to a direct search"),
         ("2", "A speed-up can depend on the stopping rule: compare at matched precision, not at one tolerance pair"),
         ("3", "Count everything: derivative runs and training cost change the verdict (break-even in queries)"),
@@ -207,8 +220,8 @@ def main():
         ("5", "A network helps only on inputs like its training data; refinement hides the error but not the cost"),
     ], size=12)
 
-    # 10 Unresolved challenges
-    fill_table(shape(S[9], "Content Placeholder 7"), [
+    # 11 Unresolved challenges
+    fill_table(shape(S[10], "Content Placeholder 7"), [
         ("1", "One equation, one scalar unknown: a 1-D search is already cheap", "Scope"),
         ("2", "Synthetic data only; the finer-grid set is the only model-mismatch test", "Data"),
         ("3", "Cost = solver steps x fixed time per step (laptop timings not clean)", "Design"),
@@ -216,8 +229,8 @@ def main():
         ("5", "Learned start fails on unseen sensor patterns and starting states", "Design"),
     ], size=12)
 
-    # 11 References
-    fill_table(shape(S[10], "Content Placeholder 7"), [
+    # 12 References
+    fill_table(shape(S[11], "Content Placeholder 7"), [
         ("1", "Learning to Warm-Start Fixed-Point Optimization Algorithms", "R. Sambharya, G. Hall, B. Amos, B. Stellato", "2024"),
         ("2", "A Neural Network Warm-Start Approach for the Inverse Acoustic Obstacle Scattering Problem", "M. Zhou, J. Han, M. Rachh, C. Borges", "2023"),
         ("3", "PDEBench: An Extensive Benchmark for Scientific Machine Learning", "M. Takamoto et al.", "2022"),
