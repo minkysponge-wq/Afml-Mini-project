@@ -17,8 +17,8 @@ from pptx.util import Emu, Inches, Pt
 HERE = Path(__file__).resolve().parent
 FIG = HERE.parent / "report" / "figures"
 LOGO = "Picture 12"
-# Sarva Sandip has no commits in the repository; the team fills this in.
-SARVA_TASKS = "(to be filled in by the team)"
+# Sarva Sandip's work is not in git; confirmed by the team (2026-11-15).
+SARVA_TASKS = "Literature reading for the related work; planning and presenting the video and slides"
 
 
 def shape(slide, name):
